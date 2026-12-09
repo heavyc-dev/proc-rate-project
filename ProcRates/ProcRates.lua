@@ -4,8 +4,7 @@
 
 local ADDON = ...
 
--- TODO: set to the real address once the site is deployed.
-local UPLOAD_URL = "https://proc-rates.example.workers.dev"
+local UPLOAD_URL = "https://proc-rates.proc-rates.workers.dev"
 local REMIND_EVERY = 6 * 60 * 60 -- seconds; avoids nagging on every relog or reload
 
 local db
