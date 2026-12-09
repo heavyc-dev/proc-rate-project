@@ -11,8 +11,14 @@ local db
 local window
 
 local WELCOME_TEXT = "Thanks for helping the Proc Rate Project!\n\n"
-    .. "This addon records nothing itself. The game writes your fights to a "
-    .. "combat log file, and you upload that file on our website:"
+    .. "Two game settings need to be on for this to work:\n\n"
+    .. "|cffff7d0aCombat logging|r makes the game write your fights to a text "
+    .. "file in its Logs folder. It is the same as typing /combatlog.\n\n"
+    .. "|cffff7d0aAdvanced Combat Logging|r adds extra detail to that file. "
+    .. "It is the tick box in Options > Network.\n\n"
+    .. "Neither changes how the game plays. The file can grow large over time; "
+    .. "it is safe to delete after you upload it.\n\n"
+    .. "This addon records nothing itself. You upload the file on our website:"
 local REMINDER_TEXT = "Welcome back! Your combat log from last time is ready.\n\n"
     .. "Please upload it on our website:"
 
@@ -31,9 +37,9 @@ local function EnableLogging()
     end
 end
 
-local function MakeCheck(parent, label, y)
+local function MakeCheck(parent, label, anchor, y)
     local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    cb:SetPoint("TOPLEFT", 16, y)
+    cb:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -6, y)
     local text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     text:SetPoint("LEFT", cb, "RIGHT", 4, 0)
     text:SetText(label)
@@ -86,8 +92,8 @@ local function BuildWindow()
     hint:SetPoint("TOP", url, "BOTTOM", 0, -4)
     hint:SetText("Click the address, then press Ctrl+C to copy it.")
 
-    f.autoLog = MakeCheck(f, "Turn combat logging on for me automatically", -172)
-    f.remind = MakeCheck(f, "Remind me to upload when I log in", -198)
+    f.autoLog = MakeCheck(f, "Turn both settings on for me each time I log in", url, -24)
+    f.remind = MakeCheck(f, "Remind me to upload when I log in", url, -50)
 
     local ok = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     ok:SetSize(100, 24)
@@ -107,6 +113,8 @@ end
 local function Show(text)
     window = window or BuildWindow()
     window.body:SetText(text)
+    -- Body text varies in length; everything below it is anchored to it.
+    window:SetHeight(window.body:GetStringHeight() + 210)
     window.autoLog:SetChecked(db.autoLog)
     window.remind:SetChecked(db.remind)
     window:Show()
