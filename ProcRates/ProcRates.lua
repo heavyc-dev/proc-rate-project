@@ -4,7 +4,7 @@
 
 local ADDON = ...
 
-local UPLOAD_URL = "https://proc-rates.proc-rates.workers.dev"
+local UPLOAD_URL = "https://proc-rate-project.heavyc.dev"
 local REMIND_EVERY = 6 * 60 * 60 -- seconds; avoids nagging on every relog or reload
 
 local db
