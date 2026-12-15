@@ -62,6 +62,7 @@ end
 -- without a Lua parser (public/parser.js, parseAddonData):
 --   G1|guid|unix time|main hand speed|off hand speed|ranged speed|slot:item:enchant,...
 --   S1|guid|login time|logout time
+--   I1|item|weapon speed from its tooltip (0 if none)|name
 -- A snapshot is only trusted for log lines inside one of the sessions, so gear
 -- from weeks ago is never applied to a log made while the addon was off.
 
@@ -76,6 +77,50 @@ local function Trim(list, max)
     while #list > max do table.remove(list, 1) end
 end
 
+-- The weapon's own speed, as printed on its tooltip ("Speed 2.60"). The game
+-- has no direct call for it, and UnitAttackSpeed includes haste.
+local scanner
+local function TooltipSpeed(slot)
+    local word = SPEED or "Speed"
+    local function read(text)
+        if not text or not text:find(word, 1, true) then return nil end
+        local n = text:match("[%d%.,]+")
+        return n and tonumber((n:gsub(",", ".")))
+    end
+    if C_TooltipInfo and C_TooltipInfo.GetInventoryItem then
+        local data = C_TooltipInfo.GetInventoryItem("player", slot)
+        for _, line in ipairs(data and data.lines or {}) do
+            local speed = read(line.rightText)
+            if speed then return speed end
+        end
+        return nil
+    end
+    scanner = scanner or CreateFrame("GameTooltip", "ProcRatesScanTooltip", nil, "GameTooltipTemplate")
+    scanner:SetOwner(WorldFrame, "ANCHOR_NONE")
+    scanner:SetInventoryItem("player", slot)
+    for i = 2, scanner:NumLines() do
+        local right = _G["ProcRatesScanTooltipTextRight" .. i]
+        local speed = read(right and right:GetText())
+        if speed then return speed end
+    end
+end
+
+-- Notes an item's name (and a weapon's speed) the first time it is seen worn,
+-- because the game's published data files leave many items out.
+local function RecordItem(slot, item, link)
+    item = tonumber(item)
+    if not item or db.items[item] then return end
+    local name = GetItemInfo(link or item)
+    if not name then return end -- not loaded yet; the next snapshot tries again
+    local speed
+    if slot >= 16 and slot <= 18 then
+        -- pcall: tooltip scanning differs between clients; a miss just means no speed.
+        local ok, found = pcall(TooltipSpeed, slot)
+        if ok then speed = found end
+    end
+    db.items[item] = string.format("I1|%d|%.2f|%s", item, speed or 0, name)
+end
+
 local function SnapshotGear(always)
     local guid = UnitGUID("player")
     if not guid then return end
@@ -87,6 +132,7 @@ local function SnapshotGear(always)
         item = item or GetInventoryItemID("player", slot)
         if item then
             parts[#parts + 1] = slot .. ":" .. item .. ":" .. ((enchant and enchant ~= "") and enchant or "0")
+            RecordItem(slot, item, link)
         end
     end
     -- Speeds are as the game reports them now, so they include any haste.
@@ -301,6 +347,7 @@ events:SetScript("OnEvent", function(_, event, name)
         if db.minimap == nil then db.minimap = true end
         db.gear = db.gear or {}
         db.sessions = db.sessions or {}
+        db.items = db.items or {}
         return
     end
     if not db then return end
