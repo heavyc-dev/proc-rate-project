@@ -28,9 +28,12 @@ local WELCOME_TEXT = "Thanks for helping the Proc Rate Project!\n\n"
     .. "The |cffff7d0aminimap button|r turns logging on and off with a click, "
     .. "and is lit while logging is on.\n\n"
     .. "The addon also notes which items you have equipped, so a proc can be "
-    .. "matched to the right item. It records nothing else. You upload on our website:"
+    .. "matched to the right item. It records nothing else.\n\n"
+    .. "After playing, log out and upload on our website. When it asks for a "
+    .. "folder, choose your game folder, the one named |cffff7d0a_forever_|r:"
 local REMINDER_TEXT = "Welcome back! Your combat log from last time is ready.\n\n"
-    .. "Please upload it on our website:"
+    .. "Please upload it on our website. When it asks for a folder, choose your "
+    .. "game folder, the one named |cffff7d0a_forever_|r:"
 
 local function Print(msg)
     print("|cff3b82f6Proc Rate Project:|r " .. msg)
@@ -66,8 +69,8 @@ end
 -- A snapshot is only trusted for log lines inside one of the sessions, so gear
 -- from weeks ago is never applied to a log made while the addon was off.
 
-local MAX_SNAPSHOTS = 300
-local MAX_SESSIONS = 200
+local MAX_SNAPSHOTS = 50
+local MAX_SESSIONS = 25
 local lastGear
 local sessionIndex
 local sessionStart
@@ -210,8 +213,8 @@ local function BuildWindow()
 
     -- Addons cannot open a browser, so offer the address to copy.
     local url = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-    url:SetSize(380, 20)
-    url:SetPoint("TOP", f.body, "BOTTOM", 0, -10)
+    url:SetSize(304, 20)
+    url:SetPoint("TOPLEFT", f.body, "BOTTOMLEFT", 6, -10)
     url:SetAutoFocus(false)
     url:SetText(UPLOAD_URL)
     url:SetScript("OnTextChanged", function(self)
@@ -221,8 +224,26 @@ local function BuildWindow()
     url:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 
     local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    hint:SetPoint("TOP", url, "BOTTOM", 0, -4)
-    hint:SetText("Click the address, then press Ctrl+C to copy it.")
+    hint:SetPoint("TOPLEFT", url, "BOTTOMLEFT", -4, -4)
+    local HINT = "Press Copy, then Ctrl+C, and paste it into your browser."
+    hint:SetText(HINT)
+    f.hint, f.hintText = hint, HINT
+
+    -- Addons are not allowed to write to the clipboard, so Copy selects the
+    -- address and the player finishes with Ctrl+C.
+    local copy = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    copy:SetSize(76, 22)
+    copy:SetPoint("LEFT", url, "RIGHT", 8, 0)
+    copy:SetText("Copy")
+    copy:SetScript("OnClick", function()
+        url:SetFocus()
+        url:HighlightText()
+        hint:SetText("|cffffd100Selected. Now press Ctrl+C.|r")
+    end)
+    -- Ctrl+C does not fire a text change, so watch for the key itself.
+    url:SetScript("OnKeyUp", function(_, key)
+        if key == "C" and IsControlKeyDown() then hint:SetText("|cff40ff40Copied. Paste it into your browser.|r") end
+    end)
 
     f.autoLog = MakeCheck(f, "Turn both settings on for me each time I log in", url, -24)
     f.remind = MakeCheck(f, "Remind me to upload when I log in", url, -50)
@@ -253,6 +274,7 @@ local function Show(text)
     window.autoLog:SetChecked(db.autoLog)
     window.remind:SetChecked(db.remind)
     window.minimap:SetChecked(db.minimap)
+    window.hint:SetText(window.hintText)
     window:Show()
 end
 
