@@ -110,7 +110,13 @@ end
 local function RecordItem(slot, item, link)
     item = tonumber(item)
     if not item or db.items[item] then return end
-    local name = GetItemInfo(link or item)
+    -- The link carries the name ("[Name]"), which needs no lookup; the lookup
+    -- call is a fallback and has moved between client versions.
+    local name = link and link:match("%[(.-)%]")
+    if not name or name == "" then
+        local lookup = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+        name = lookup and lookup(link or item)
+    end
     if not name then return end -- not loaded yet; the next snapshot tries again
     local speed
     if slot >= 16 and slot <= 18 then
@@ -132,7 +138,8 @@ local function SnapshotGear(always)
         item = item or GetInventoryItemID("player", slot)
         if item then
             parts[#parts + 1] = slot .. ":" .. item .. ":" .. ((enchant and enchant ~= "") and enchant or "0")
-            RecordItem(slot, item, link)
+            -- pcall: a name is a nicety and must never cost us the gear snapshot.
+            pcall(RecordItem, slot, item, link)
         end
     end
     -- Speeds are as the game reports them now, so they include any haste.
