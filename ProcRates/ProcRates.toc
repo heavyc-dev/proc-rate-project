@@ -1,7 +1,8 @@
 ## Interface: 16001
 ## Title: Proc Rate Project
 ## Notes: Turns on combat logging, notes your equipped items, and reminds you to upload your log to the Proc Rate Project.
-## Version: 0.5.0
+## Version: 0.6.0
+## IconTexture: Interface\AddOns\ProcRates\icon
 ## SavedVariables: ProcRatesDB
 
 ProcRates.lua

@@ -7,7 +7,13 @@
 local ADDON = ...
 
 local UPLOAD_URL = "https://proc-rate-project.heavyc.dev"
-local REMIND_EVERY = 6 * 60 * 60 -- seconds; avoids nagging on every relog or reload
+-- How often the upload reminder appears, counted in logins (0 = never).
+local REMIND_CHOICES = {
+    { 1, "Every login" },
+    { 5, "Every 5 logins" },
+    { 10, "Every 10 logins" },
+    { 0, "Never" },
+}
 
 local db
 local window
@@ -246,8 +252,28 @@ local function BuildWindow()
     end)
 
     f.autoLog = MakeCheck(f, "Turn both settings on for me each time I log in", url, -24)
-    f.remind = MakeCheck(f, "Remind me to upload when I log in", url, -50)
-    f.minimap = MakeCheck(f, "Show the minimap button", url, -76)
+    f.minimap = MakeCheck(f, "Show the minimap button", url, -50)
+
+    -- One button that steps through the choices; simpler than a dropdown.
+    local remindLabel = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    remindLabel:SetPoint("TOPLEFT", url, "BOTTOMLEFT", 0, -88)
+    remindLabel:SetText("Remind me to upload:")
+    local remind = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    remind:SetSize(150, 22)
+    remind:SetPoint("LEFT", remindLabel, "RIGHT", 10, 0)
+    local choice = 1
+    function f.SetRemind(every)
+        choice = 1
+        for i, c in ipairs(REMIND_CHOICES) do
+            if c[1] == every then choice = i end
+        end
+        remind:SetText(REMIND_CHOICES[choice][2])
+    end
+    function f.GetRemind() return REMIND_CHOICES[choice][1] end
+    remind:SetScript("OnClick", function()
+        choice = choice % #REMIND_CHOICES + 1
+        remind:SetText(REMIND_CHOICES[choice][2])
+    end)
 
     local ok = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     ok:SetSize(100, 24)
@@ -255,7 +281,7 @@ local function BuildWindow()
     ok:SetText(OKAY or "Okay")
     ok:SetScript("OnClick", function()
         db.autoLog = f.autoLog:GetChecked() and true or false
-        db.remind = f.remind:GetChecked() and true or false
+        db.remindEvery = f.GetRemind()
         db.minimap = f.minimap:GetChecked() and true or false
         db.welcomed = true
         if db.autoLog then SetLogging(true) end
@@ -270,9 +296,9 @@ local function Show(text)
     window = window or BuildWindow()
     window.body:SetText(text)
     -- Body text varies in length; everything below it is anchored to it.
-    window:SetHeight(window.body:GetStringHeight() + 236)
+    window:SetHeight(window.body:GetStringHeight() + 244)
     window.autoLog:SetChecked(db.autoLog)
-    window.remind:SetChecked(db.remind)
+    window.SetRemind(db.remindEvery)
     window.minimap:SetChecked(db.minimap)
     window.hint:SetText(window.hintText)
     window:Show()
@@ -312,7 +338,7 @@ local function BuildButton()
     b.icon = b:CreateTexture(nil, "BACKGROUND")
     b.icon:SetSize(20, 20)
     b.icon:SetPoint("TOPLEFT", 6, -5)
-    b.icon:SetTexture("Interface\\Icons\\INV_Misc_Note_01")
+    b.icon:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\icon") -- icon.tga, the project's axe
     b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
 
     local border = b:CreateTexture(nil, "OVERLAY")
@@ -363,16 +389,19 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("PLAYER_LOGOUT")
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-events:SetScript("OnEvent", function(_, event, name)
+events:SetScript("OnEvent", function(self, event, name, isReload)
     if event == "ADDON_LOADED" then
         if name ~= ADDON then return end
         ProcRatesDB = ProcRatesDB or {}
         db = ProcRatesDB
         -- Offered ticked on the welcome screen; nothing applies until the player presses Okay.
         if db.autoLog == nil then db.autoLog = true end
-        if db.remind == nil then db.remind = true end
+        -- Older versions had a plain on/off setting.
+        if db.remindEvery == nil then db.remindEvery = (db.remind == false) and 0 or 1 end
+        db.remind, db.lastRemind = nil, nil
         if db.minimap == nil then db.minimap = true end
         db.gear = db.gear or {}
         db.sessions = db.sessions or {}
@@ -382,6 +411,18 @@ events:SetScript("OnEvent", function(_, event, name)
     if not db then return end
     if event == "PLAYER_LOGOUT" then
         EndSession()
+        return
+    end
+    if event == "PLAYER_ENTERING_WORLD" then
+        -- Fires on every loading screen; only the first one after loading is
+        -- the login. It says whether this is a /reload, which is not counted.
+        self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+        if db.welcomed and isReload ~= true then
+            db.logins = (db.logins or 0) + 1
+            if db.remindEvery > 0 and db.logins % db.remindEvery == 0 then
+                C_Timer.After(4, function() Show(REMINDER_TEXT) end)
+            end
+        end
         return
     end
     if event == "PLAYER_EQUIPMENT_CHANGED" then
@@ -402,12 +443,8 @@ events:SetScript("OnEvent", function(_, event, name)
     if not db.welcomed then
         -- First time: until they press Okay this shows again next login.
         C_Timer.After(4, function() Show(WELCOME_TEXT) end)
-    else
-        if db.autoLog then SetLogging(true) end
-        if db.remind and db.lastSession and now - (db.lastRemind or 0) > REMIND_EVERY then
-            db.lastRemind = now
-            C_Timer.After(4, function() Show(REMINDER_TEXT) end)
-        end
+    elseif db.autoLog then
+        SetLogging(true)
     end
     db.lastSession = now
     UpdateButton()
