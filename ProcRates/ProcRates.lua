@@ -1,6 +1,8 @@
 -- Proc Rates helper. It cannot read combat data (the game does not allow it);
 -- its job is to welcome the player, turn combat logging on (at login or from
 -- the minimap button), and remind them to upload the log file on the website.
+-- It also notes what the player has equipped, because the combat log rarely
+-- says; the website reads that from this addon's saved file.
 
 local ADDON = ...
 
@@ -25,7 +27,8 @@ local WELCOME_TEXT = "Thanks for helping the Proc Rate Project!\n\n"
     .. "it is safe to delete after you upload it.\n\n"
     .. "The |cffff7d0aminimap button|r turns logging on and off with a click, "
     .. "and is lit while logging is on.\n\n"
-    .. "This addon records nothing itself. You upload the file on our website:"
+    .. "The addon also notes which items you have equipped, so a proc can be "
+    .. "matched to the right item. It records nothing else. You upload on our website:"
 local REMINDER_TEXT = "Welcome back! Your combat log from last time is ready.\n\n"
     .. "Please upload it on our website:"
 
@@ -52,6 +55,65 @@ local function SetLogging(on)
         Print("combat logging is off.")
     end
     UpdateButton()
+end
+
+-- ---- equipped gear ----------------------------------------------------------
+-- Kept as flat strings so the website can read them out of the saved file
+-- without a Lua parser (public/parser.js, parseAddonData):
+--   G1|guid|unix time|main hand speed|off hand speed|ranged speed|slot:item:enchant,...
+--   S1|guid|login time|logout time
+-- A snapshot is only trusted for log lines inside one of the sessions, so gear
+-- from weeks ago is never applied to a log made while the addon was off.
+
+local MAX_SNAPSHOTS = 300
+local MAX_SESSIONS = 200
+local lastGear
+local sessionIndex
+local sessionStart
+local gearPending
+
+local function Trim(list, max)
+    while #list > max do table.remove(list, 1) end
+end
+
+local function SnapshotGear(always)
+    local guid = UnitGUID("player")
+    if not guid then return end
+    local parts = {}
+    for slot = 1, 19 do
+        local item, enchant
+        local link = GetInventoryItemLink("player", slot)
+        if link then item, enchant = link:match("item:(%d+):(%d*)") end
+        item = item or GetInventoryItemID("player", slot)
+        if item then
+            parts[#parts + 1] = slot .. ":" .. item .. ":" .. ((enchant and enchant ~= "") and enchant or "0")
+        end
+    end
+    -- Speeds are as the game reports them now, so they include any haste.
+    local mainHand, offHand = UnitAttackSpeed("player")
+    local ranged = UnitRangedDamage and UnitRangedDamage("player") or 0
+    local gear = string.format("%.2f|%.2f|%.2f|%s", mainHand or 0, offHand or 0, ranged or 0, table.concat(parts, ","))
+    if gear == lastGear and not always then return end
+    lastGear = gear
+    db.gear[#db.gear + 1] = "G1|" .. guid .. "|" .. time() .. "|" .. gear
+    Trim(db.gear, MAX_SNAPSHOTS)
+end
+
+local function StartSession()
+    local guid = UnitGUID("player")
+    if not guid then return end
+    sessionStart = time()
+    Trim(db.sessions, MAX_SESSIONS - 1)
+    db.sessions[#db.sessions + 1] = "S1|" .. guid .. "|" .. sessionStart .. "|" .. sessionStart
+    sessionIndex = #db.sessions
+    -- Item links are not always ready the instant the player logs in.
+    C_Timer.After(3, function() SnapshotGear(true) end)
+end
+
+local function EndSession()
+    if not sessionIndex then return end
+    local guid = UnitGUID("player")
+    if guid then db.sessions[sessionIndex] = "S1|" .. guid .. "|" .. sessionStart .. "|" .. time() end
 end
 
 local function MakeCheck(parent, label, anchor, y)
@@ -226,6 +288,8 @@ end
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_LOGOUT")
+events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:SetScript("OnEvent", function(_, event, name)
     if event == "ADDON_LOADED" then
         if name ~= ADDON then return end
@@ -235,10 +299,29 @@ events:SetScript("OnEvent", function(_, event, name)
         if db.autoLog == nil then db.autoLog = true end
         if db.remind == nil then db.remind = true end
         if db.minimap == nil then db.minimap = true end
+        db.gear = db.gear or {}
+        db.sessions = db.sessions or {}
+        return
+    end
+    if not db then return end
+    if event == "PLAYER_LOGOUT" then
+        EndSession()
+        return
+    end
+    if event == "PLAYER_EQUIPMENT_CHANGED" then
+        -- Swapping a set fires this once per slot; take one snapshot afterwards.
+        if sessionIndex and not gearPending then
+            gearPending = true
+            C_Timer.After(1, function()
+                gearPending = false
+                SnapshotGear(false)
+            end)
+        end
         return
     end
 
     -- PLAYER_LOGIN
+    StartSession()
     local now = time()
     if not db.welcomed then
         -- First time: until they press Okay this shows again next login.
