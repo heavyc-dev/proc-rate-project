@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: Proc Rates
+## Title: Proc Rate Project
 ## Notes: Turns on combat logging and reminds you to upload your log to the Proc Rate Project.
 ## Version: 0.2.0
 ## SavedVariables: ProcRatesDB

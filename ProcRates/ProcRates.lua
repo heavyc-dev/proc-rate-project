@@ -13,6 +13,9 @@ local button
 local UpdateButton -- defined with the minimap button, further down
 
 local WELCOME_TEXT = "Thanks for helping the Proc Rate Project!\n\n"
+    .. "Nobody outside the game knows how often items really proc. With enough "
+    .. "combat logs from enough players we can measure it, and publish the "
+    .. "numbers openly for everyone to use.\n\n"
     .. "Two game settings need to be on for this to work:\n\n"
     .. "|cffff7d0aCombat logging|r makes the game write your fights to a text "
     .. "file in its Logs folder. It is the same as typing /combatlog.\n\n"
@@ -27,7 +30,7 @@ local REMINDER_TEXT = "Welcome back! Your combat log from last time is ready.\n\
     .. "Please upload it on our website:"
 
 local function Print(msg)
-    print("|cff3b82f6Proc Rates:|r " .. msg)
+    print("|cff3b82f6Proc Rate Project:|r " .. msg)
 end
 
 -- pcall throughout: these may be restricted or renamed on some clients.
@@ -80,7 +83,7 @@ local function BuildWindow()
 
     local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOP", 0, -18)
-    title:SetText("Proc Rates")
+    title:SetText("Proc Rate Project")
 
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
@@ -151,11 +154,11 @@ end
 
 local function ShowTooltip(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:AddLine("Proc Rates")
+    GameTooltip:AddLine("Proc Rate Project")
     GameTooltip:AddLine(IsLogging() and "Combat logging is |cff40ff40on|r" or "Combat logging is |cffff4040off|r", 1, 1, 1)
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("Left-click: turn combat logging on or off")
-    GameTooltip:AddLine("Right-click: open the Proc Rates window")
+    GameTooltip:AddLine("Right-click: open the Proc Rate Project window")
     GameTooltip:AddLine("Drag: move this button")
     GameTooltip:Show()
 end
