@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0
+
+The first full release. The addon itself is unchanged from 0.6.0.
+
 ## 0.6.0
 
 First public version.
